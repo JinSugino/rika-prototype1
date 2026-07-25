@@ -1,0 +1,132 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>理科の質問（試作）</title>
+<style>
+  :root{
+    --ink:#0e1826;--ink-2:#152238;--line:#22344f;--line-soft:#1a2942;
+    --paper:#f4f6f9;--paper-dim:#aeb9c9;--paper-mute:#6f7d92;
+    --teal:#3fb9b0;--teal-dim:#1f4f4c;--amber:#f4a838;--rose:#e8617a;
+    --sans:"Hiragino Kaku Gothic ProN","Yu Gothic",system-ui,sans-serif;
+    --mono:ui-monospace,Menlo,Consolas,monospace;
+  }
+  *{box-sizing:border-box}
+  body{margin:0;font-family:var(--sans);color:var(--paper);line-height:1.6;
+    background:radial-gradient(120% 80% at 80% -10%,#12233b,#0e1826 55%);min-height:100vh}
+  .wrap{max-width:720px;margin:0 auto;padding:26px 20px 60px}
+  header{display:flex;align-items:baseline;gap:12px;margin-bottom:6px}
+  h1{font-size:18px;letter-spacing:.05em;margin:0}
+  h1 .a{color:var(--teal)}
+  .tag{font-family:var(--mono);font-size:11px;color:var(--paper-mute)}
+  .health{margin-left:auto;font-family:var(--mono);font-size:11px}
+  .ask{margin-top:18px;background:var(--ink-2);border:1px solid var(--line);border-radius:12px;padding:14px}
+  .row{display:flex;gap:10px;align-items:center;margin-bottom:10px}
+  label{font-size:12px;color:var(--paper-mute);font-family:var(--mono);min-width:52px}
+  select,input,textarea{background:var(--ink);border:1px solid var(--line);color:var(--paper);
+    border-radius:8px;padding:9px 11px;font-family:var(--sans);font-size:14px;outline:none;width:100%}
+  select:focus,input:focus,textarea:focus{border-color:var(--teal);box-shadow:0 0 0 2px rgba(63,185,176,.15)}
+  textarea{resize:vertical;min-height:64px}
+  .send{margin-top:10px;background:var(--teal);color:#04211f;border:none;border-radius:8px;
+    padding:11px 20px;font-size:14px;font-weight:700;cursor:pointer;font-family:var(--sans)}
+  .send:active{transform:scale(.98)}
+  .send:disabled{opacity:.5;cursor:default}
+  .out{margin-top:20px}
+  .bubble{border:1px solid var(--line);border-radius:12px;padding:16px 18px;background:var(--ink-2)}
+  .bubble.answer{border-left:3px solid var(--teal)}
+  .bubble.figure_escape{border-left:3px solid var(--amber);background:rgba(244,168,56,.06)}
+  .bubble.out_of_scope{border-left:3px solid var(--paper-mute)}
+  .bubble.error{border-left:3px solid var(--rose);background:rgba(232,97,122,.06)}
+  .mode-badge{display:inline-block;font-family:var(--mono);font-size:10px;letter-spacing:.05em;
+    padding:2px 8px;border-radius:5px;margin-bottom:10px;text-transform:uppercase}
+  .mode-badge.answer{background:rgba(63,185,176,.15);color:var(--teal)}
+  .mode-badge.figure_escape{background:rgba(244,168,56,.15);color:var(--amber)}
+  .mode-badge.out_of_scope{background:rgba(111,125,146,.2);color:var(--paper-dim)}
+  .mode-badge.error{background:rgba(232,97,122,.15);color:var(--rose)}
+  .ans-text{font-size:15.5px;white-space:pre-wrap}
+  .meta{margin-top:14px;padding-top:12px;border-top:1px solid var(--line-soft)}
+  .meta .lbl{font-family:var(--mono);font-size:10px;color:var(--paper-mute);text-transform:uppercase;letter-spacing:.07em;margin-bottom:6px}
+  .src{font-family:var(--mono);font-size:11.5px;color:var(--paper-dim);padding:3px 0}
+  .src .sc{color:var(--teal)}
+  .terms{display:flex;flex-wrap:wrap;gap:6px;margin-top:4px}
+  .term{font-family:var(--mono);font-size:11px;color:var(--teal);border:1px solid var(--teal-dim);
+    border-radius:5px;padding:2px 8px;background:rgba(63,185,176,.06)}
+  .hint{font-size:11.5px;color:var(--paper-mute);margin-top:10px;font-family:var(--mono)}
+  .loading{color:var(--paper-mute);font-family:var(--mono);font-size:13px}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <h1>理科の<span class="a">質問</span></h1>
+    <span class="tag">試作 / 教材準拠BOT</span>
+    <span class="health" id="health">接続確認中…</span>
+  </header>
+
+  <div class="ask">
+    <div class="row">
+      <label for="unit">単元</label>
+      <select id="unit"><option value="">（すべて）</option></select>
+    </div>
+    <textarea id="q" placeholder="わからないことを書いてね。例：有はい乳種子ってなに？"></textarea>
+    <button class="send" id="send">質問する</button>
+    <div class="hint">図やグラフの読み取りが必要な質問は、AIではなく先生に聞くよう案内します（安全設計）。</div>
+  </div>
+
+  <div class="out" id="out"></div>
+</div>
+
+<script>
+const $=id=>document.getElementById(id);
+const esc=s=>(s==null?"":String(s)).replace(/[&<>]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;'}[c]));
+
+async function loadUnits(){
+  try{
+    const r=await fetch("/units");const j=await r.json();
+    for(const u of j.units){const o=document.createElement("option");o.value=u;o.textContent=u;$("unit").appendChild(o);}
+  }catch(e){}
+}
+async function health(){
+  try{
+    const r=await fetch("/health");const j=await r.json();
+    const gpuOk=j.gpu&&!j.gpu.error;
+    $("health").innerHTML=`chunks:${j.chunks} / GPU:${gpuOk?'<span style="color:var(--teal)">●</span>':'<span style="color:var(--rose)">●</span>'}`;
+  }catch(e){$("health").innerHTML='<span style="color:var(--rose)">サーバ未接続</span>';}
+}
+async function ask(){
+  const q=$("q").value.trim();if(!q)return;
+  $("send").disabled=true;
+  $("out").innerHTML='<div class="bubble"><span class="loading">考え中…（GPU機で生成しています）</span></div>';
+  try{
+    const r=await fetch("/ask",{method:"POST",headers:{"Content-Type":"application/json"},
+      body:JSON.stringify({question:q,unit:$("unit").value||null})});
+    const j=await r.json();
+    render(j);
+  }catch(e){
+    $("out").innerHTML=`<div class="bubble error"><span class="mode-badge error">error</span><div class="ans-text">通信に失敗しました: ${esc(e.message)}</div></div>`;
+  }
+  $("send").disabled=false;
+}
+function render(j){
+  let h=`<div class="bubble ${j.mode}">
+    <span class="mode-badge ${j.mode}">${j.mode}</span>
+    <div class="ans-text">${esc(j.answer)}</div>`;
+  if(j.hits&&j.hits.length&&j.mode==="answer"){
+    h+=`<div class="meta"><div class="lbl">参照した教材</div>`;
+    for(const s of j.hits)h+=`<div class="src">${esc(s.path||"")} <span class="sc">${s.score!=null?s.score:""}</span></div>`;
+    h+=`</div>`;
+  }
+  if(j.related_terms&&j.related_terms.length){
+    h+=`<div class="meta"><div class="lbl">関連する用語（索引）</div><div class="terms">`+
+       j.related_terms.map(t=>`<span class="term">${esc(t)}</span>`).join("")+`</div></div>`;
+  }
+  h+=`</div>`;
+  $("out").innerHTML=h;
+}
+$("send").onclick=ask;
+$("q").addEventListener("keydown",e=>{if(e.key==="Enter"&&(e.metaKey||e.ctrlKey))ask();});
+loadUnits();health();
+</script>
+</body>
+</html>
