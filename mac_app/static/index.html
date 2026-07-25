@@ -35,12 +35,14 @@
   .out{margin-top:20px}
   .bubble{border:1px solid var(--line);border-radius:12px;padding:16px 18px;background:var(--ink-2)}
   .bubble.answer{border-left:3px solid var(--teal)}
+  .bubble.template{border-left:3px solid var(--paper-dim);background:rgba(174,185,201,.04)}
   .bubble.figure_escape{border-left:3px solid var(--amber);background:rgba(244,168,56,.06)}
   .bubble.out_of_scope{border-left:3px solid var(--paper-mute)}
   .bubble.error{border-left:3px solid var(--rose);background:rgba(232,97,122,.06)}
   .mode-badge{display:inline-block;font-family:var(--mono);font-size:10px;letter-spacing:.05em;
     padding:2px 8px;border-radius:5px;margin-bottom:10px;text-transform:uppercase}
   .mode-badge.answer{background:rgba(63,185,176,.15);color:var(--teal)}
+  .mode-badge.template{background:rgba(174,185,201,.15);color:var(--paper-dim)}
   .mode-badge.figure_escape{background:rgba(244,168,56,.15);color:var(--amber)}
   .mode-badge.out_of_scope{background:rgba(111,125,146,.2);color:var(--paper-dim)}
   .mode-badge.error{background:rgba(232,97,122,.15);color:var(--rose)}
@@ -90,8 +92,11 @@ async function loadUnits(){
 async function health(){
   try{
     const r=await fetch("/health");const j=await r.json();
-    const gpuOk=j.gpu&&!j.gpu.error;
-    $("health").innerHTML=`chunks:${j.chunks} / GPU:${gpuOk?'<span style="color:var(--teal)">●</span>':'<span style="color:var(--rose)">●</span>'}`;
+    const embOk=j.embed&&!j.embed.error;
+    const llm=j.llm_enabled?'LLM:有':'LLM:雛形';
+    let vram="";
+    if(j.embed&&j.embed.vram_total_gb)vram=` ${j.embed.vram_free_gb}/${j.embed.vram_total_gb}GB`;
+    $("health").innerHTML=`chunks:${j.chunks} / 埋め込み:${embOk?'<span style="color:var(--teal)">●</span>':'<span style="color:var(--rose)">●</span>'}${vram} / ${llm}`;
   }catch(e){$("health").innerHTML='<span style="color:var(--rose)">サーバ未接続</span>';}
 }
 async function ask(){
@@ -112,7 +117,7 @@ function render(j){
   let h=`<div class="bubble ${j.mode}">
     <span class="mode-badge ${j.mode}">${j.mode}</span>
     <div class="ans-text">${esc(j.answer)}</div>`;
-  if(j.hits&&j.hits.length&&j.mode==="answer"){
+  if(j.hits&&j.hits.length&&(j.mode==="answer"||j.mode==="template")){
     h+=`<div class="meta"><div class="lbl">参照した教材</div>`;
     for(const s of j.hits)h+=`<div class="src">${esc(s.path||"")} <span class="sc">${s.score!=null?s.score:""}</span></div>`;
     h+=`</div>`;
